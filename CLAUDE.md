@@ -40,6 +40,11 @@ packages/ui/       Design tokens (IESE reds) and shared CSS
 scripts/           import-stories.mjs: Excel export → packages/data/local/stories.json (gitignored)
 ```
 
+The chat has two sources, shown to the person as two panels ("Questions" and "<University> actions"):
+student stories (the catalogue of answered questions) and the procedures the university publishes on its
+MCP server. Procedures are listed live with `tools/list`: a new university needs no code, only its MCP URL in
+`connectorUrl`. `readOnlyHint` decides whether a tool runs straight away or waits for confirmation.
+
 Flow of a question: `Chat.tsx` → `/api/chat` → session → (member of an MCP university: `planAction`) →
 otherwise `answerQuestion` → `visibleStories` → optional model.
 

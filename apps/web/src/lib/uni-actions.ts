@@ -3,6 +3,7 @@
 // its arguments; without one, simple keyword rules do. Procedures that change something are only PREPARED:
 // the student sees a pre-filled form and must confirm. Read-only ones (deadlines) run straight away.
 import type { ActionField, ActionProposal, InfoCard } from './action-types';
+import { topics } from '@unibuddy/data';
 import type { ServerEnv } from './env';
 import { callUniTool, type UniTool } from './uni-connectors';
 
@@ -19,8 +20,12 @@ export async function planAction(
   university: string,
   url: string,
   env: ServerEnv,
+  /** The student picked the procedure from the actions panel: no need to guess it from the text */
+  pickedTool?: string,
 ): Promise<ActionPlan | null> {
-  const choice = (env.OPENAI_API_KEY && (await chooseWithModel(question, tools, env).catch(() => undefined))) ?? chooseWithRules(question, tools);
+  const choice = pickedTool
+    ? { tool: pickedTool, args: {} }
+    : ((env.OPENAI_API_KEY && (await chooseWithModel(question, tools, env).catch(() => undefined))) ?? chooseWithRules(question, tools));
   if (!choice) return null;
 
   const tool = tools.find((t) => t.name === choice.tool);
@@ -157,8 +162,10 @@ async function chooseWithModel(question: string, tools: UniTool[], env: ServerEn
       store: false,
       instructions: [
         `Today is ${today}. You help a university student with official procedures.`,
-        'If the message asks to DO one of the procedures offered by the tools, call that tool with the arguments you can infer.',
-        'If it is a general question about student life, do not call any tool and answer with the single word NONE.',
+        'You have two sources: (1) the university procedures offered as tools, and (2) stories from fellow students about',
+        `student life (${topics.map((t) => t.label.toLowerCase()).join(', ')}), which another step answers.`,
+        'If the message asks to DO or to LOOK UP one of the procedures offered by the tools, call that tool with the arguments you can infer.',
+        'If it is a question about student life or experience, do not call any tool and answer with the single word NONE.',
       ].join('\n'),
       input: question,
       tools: tools.map((t) => ({

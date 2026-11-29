@@ -14,8 +14,18 @@ export interface BrowseGroup {
   questions: { text: string; count: number }[];
 }
 
+/** A procedure the connected university offers (from its MCP server) */
+export interface UniAction {
+  name: string;
+  title: string;
+  description: string;
+  readOnly: boolean;
+}
+
 interface Props {
   suggestions: string[];
+  /** Procedures of the person's university, empty when it has no MCP server */
+  actions: UniAction[];
   /** Every question with stories this person may read, by topic */
   browse: BrowseGroup[];
   universityName: string | null;
@@ -56,26 +66,29 @@ function StoryList({ answer }: { answer: Answer }) {
   );
 }
 
-export default function Chat({ suggestions, browse, universityName, isMember, signInHref }: Props) {
+export default function Chat({ suggestions, browse, actions, universityName, isMember, signInHref }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState('');
-  const [browsing, setBrowsing] = useState(false);
+  const [panel, setPanel] = useState<'questions' | 'actions' | null>(null);
   const total = browse.reduce((n, g) => n + g.questions.length, 0);
   const endRef = useRef<HTMLDivElement>(null);
 
-  async function ask(question: string) {
+  const toggle = (which: 'questions' | 'actions') => setPanel((p) => (p === which ? null : which));
+
+  /** A question typed or picked, or a procedure picked from the actions panel (tool = its name) */
+  async function ask(question: string, tool?: string) {
     const text = question.trim();
     if (!text || busy) return;
     setDraft('');
-    setBrowsing(false);
+    setPanel(null);
     setBusy(true);
     setMessages((m) => [...m, { from: 'student', text }]);
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: text }),
+        body: JSON.stringify({ question: text, tool }),
       });
       const data: Answer = await response.json();
       setMessages((m) => [...m, { from: 'assistant', text: data.answer, details: data }]);
@@ -96,7 +109,32 @@ export default function Chat({ suggestions, browse, universityName, isMember, si
     <div className="chat">
       <div className="chat__messages" aria-live="polite">
         {messages.length === 0 && (
-          <p className="chat__empty">Ask anything about student life: housing, recruiting, paperwork, classes. Answers come from people who have been there.</p>
+          <div className="chat__start">
+            <p className="chat__empty">Ask anything about student life: housing, recruiting, paperwork, classes. Answers come from people who have been there.</p>
+            {suggestions.length > 0 && (
+              <section>
+                <h3>Ask fellow students</h3>
+                <div className="chips">
+                  {suggestions.map((q) => (
+                    <button key={q} type="button" className="chip" onClick={() => ask(q)} disabled={busy}>{q}</button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {actions.length > 0 && (
+              <section>
+                <h3>Do it with {universityName}</h3>
+                <div className="chips">
+                  {actions.map((a) => (
+                    <button key={a.name} type="button" className="chip chip--action" onClick={() => ask(a.title, a.name)} disabled={busy}>
+                      <Svg d={a.readOnly ? ['M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14', 'M20 20l-4-4'] : ['M5 12l5 5L20 7']} size={14} />
+                      {a.title}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         )}
 
         {messages.map((m, i) =>
@@ -157,8 +195,8 @@ export default function Chat({ suggestions, browse, universityName, isMember, si
         <div ref={endRef} />
       </div>
 
-      {browsing && (
-        <div className="browse card" id="all-questions">
+      {panel === 'questions' && (
+        <div className="browse card" id="panel-questions">
           {browse.map((group) => (
             <section key={group.topic}>
               <h3>{group.topic}</h3>
@@ -177,16 +215,41 @@ export default function Chat({ suggestions, browse, universityName, isMember, si
         </div>
       )}
 
-      <div className="chips chat__suggestions">
-        {!browsing && messages.length === 0 && suggestions.map((s) => (
-          <button key={s} type="button" className="chip" onClick={() => ask(s)} disabled={busy}>{s}</button>
-        ))}
-        {total > 0 && (
-          <button type="button" className="chip chip--more" aria-expanded={browsing} aria-controls="all-questions" onClick={() => setBrowsing((b) => !b)}>
-            {browsing ? 'Close' : `All questions (${total})`}
-          </button>
-        )}
-      </div>
+      {panel === 'actions' && (
+        <div className="browse card" id="panel-actions">
+          <section>
+            <h3>{universityName} procedures</h3>
+            <ul>
+              {actions.map((a) => (
+                <li key={a.name}>
+                  <button type="button" onClick={() => ask(a.title, a.name)} disabled={busy}>
+                    <span>
+                      {a.title}
+                      <span className="browse__desc">{a.description}</span>
+                    </span>
+                    <span className="browse__count">{a.readOnly ? 'Look up' : 'You confirm first'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      )}
+
+      {(total > 0 || actions.length > 0) && (
+        <div className="chips chat__tabs" role="group" aria-label="What the assistant can do">
+          {total > 0 && (
+            <button type="button" className="chip chip--more" aria-expanded={panel === 'questions'} aria-controls="panel-questions" onClick={() => toggle('questions')}>
+              {panel === 'questions' ? 'Close' : `Questions (${total})`}
+            </button>
+          )}
+          {actions.length > 0 && (
+            <button type="button" className="chip chip--more" aria-expanded={panel === 'actions'} aria-controls="panel-actions" onClick={() => toggle('actions')}>
+              {panel === 'actions' ? 'Close' : `${universityName} actions (${actions.length})`}
+            </button>
+          )}
+        </div>
+      )}
 
       <form className="chat__composer" onSubmit={onSubmit}>
         <label htmlFor="ask" className="visually-hidden">Ask a question</label>
