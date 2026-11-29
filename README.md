@@ -44,6 +44,17 @@ How it works: Demo University publishes an MCP server at `/mcp` (`apps/demo-uni/
 
 Prototype data lives in server memory: restarting `npm run dev` or `npm run dev:uni` resets it.
 
+## Real answers (kept out of git)
+
+This repository is public, so real student answers never go into it. To use the answers exported from the contribution form:
+
+```bash
+npm run import:stories                         # reads "Contribute Questions_MBA Buddy.xlsx" at the root
+npm run import:stories -- "another export.xlsx"
+```
+
+The script writes `packages/data/local/stories.json`, which git ignores (so do `*.xlsx` and `*.csv`). When that file exists, the apps use the real answers instead of the IESE samples: the most recent 3 go to the review queue, the rest are approved and published; answers that mention the school's own clubs, events or communities start as IESE-only. Moderators can change any of it. Columns used: Timestamp, Pillar, Question, Answer. Other columns (such as Section) are left out on purpose.
+
 ## Structure
 
 ```
@@ -72,6 +83,5 @@ The most important file is `packages/data/src/access.ts`: it decides what each p
 
 - [ ] **Before showing the demo:** add a paid TypeSafe key as `JEV_API_KEY` in `apps/web/.env` so Jev checks new stories (until then, the simple rules run).
 
-1. Replace the sample stories with the answers from the current contribution form.
-2. Deploy both apps to share a link: `apps/web` to Netlify (adapter configured), `apps/demo-uni` to any Node host (it runs a server for its MCP endpoint), then set `DEMO_UNI_MCP_URL`.
-3. Database, real sign-in and the release builder (phase B of the plan).
+1. Deploy both apps to share a link: `apps/web` to Netlify (adapter configured), `apps/demo-uni` to any Node host (it runs a server for its MCP endpoint), then set `DEMO_UNI_MCP_URL`.
+2. Database, real sign-in and the release builder (phase B of the plan).

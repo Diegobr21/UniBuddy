@@ -1,7 +1,8 @@
+import { localData } from './local';
 import type { Release, Story } from './types';
 
 // SAMPLE CONTENT ONLY: written for the prototype, not real student testimonies.
-// Replace with the answers exported from the current contribution form.
+// With `npm run import:stories` the real answers replace the IESE samples (see local.ts).
 
 const ok = (suggestedVisibility: Story['visibility']) => ({
   offensive: false,
@@ -10,7 +11,7 @@ const ok = (suggestedVisibility: Story['visibility']) => ({
   suggestedVisibility,
 });
 
-export const stories: Story[] = [
+const sampleStories: Story[] = [
   // Approved and published
   {
     id: 's1',
@@ -159,10 +160,33 @@ export const stories: Story[] = [
   },
 ];
 
+// The demo Demo University story is fictional on purpose, so it stays even with real data
+const demoUniversityStories = sampleStories.filter((s) => s.universityId === 'demo');
+
+export const stories: Story[] = localData
+  ? [...localData.stories.map((s) => ({ ...s })), ...demoUniversityStories]
+  : sampleStories;
+
+// Release dates relative to today: the live version came out last Monday, the next one is next Monday
+const monday = (weeksFromThisWeek: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * weeksFromThisWeek);
+  return d.toISOString().slice(0, 10);
+};
+const release = (weeks: number, status: Release['status'], storyIds: string[]): Release => ({
+  version: `v${monday(weeks).replaceAll('-', '.')}`,
+  status,
+  date: monday(weeks),
+  storyIds,
+});
+
+const approved = stories.filter((s) => s.status === 'approved').map((s) => s.id);
+
 export const releases: Release[] = [
-  { version: 'v2026.11.24', status: 'next', date: '2026-11-24', storyIds: [] },
-  { version: 'v2026.11.17', status: 'live', date: '2026-11-17', storyIds: ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'] },
-  { version: 'v2026.11.10', status: 'previous', date: '2026-11-10', storyIds: ['s1', 's3', 's4', 's6'] },
+  release(1, 'next', []),
+  release(0, 'live', approved),
+  // The previous version had about two thirds of today's stories, so a rollback visibly changes answers
+  release(-1, 'previous', approved.slice(0, Math.ceil((approved.length * 2) / 3))),
 ];
 
 export const liveRelease = () => releases.find((r) => r.status === 'live')!;

@@ -1,6 +1,7 @@
 // How the assistant answers: (1) take only the stories this person may see, (2) pick the most relevant,
 // (3) ask the AI model to answer ONLY from them. Without an API key it answers from the stories directly.
 import {
+  getQuestion,
   getUniversity,
   hiddenStories,
   visibleStories,
@@ -12,12 +13,12 @@ import {
 import type { ActionProposal } from './action-types';
 
 const topicWords: Record<TopicId, string[]> = {
-  housing: ['flat', 'room', 'rent', 'housing', 'apartment', 'lease', 'piso', 'alquiler', 'habitacion', 'vivienda'],
+  housing: ['flat', 'room', 'rent', 'housing', 'apartment', 'lease', 'landlord', 'agency', 'neighbourhood', 'neighborhood', 'live in', 'where to live', 'piso', 'alquiler', 'habitacion', 'vivienda', 'barrio'],
   immigration: ['visa', 'tie', 'nie', 'paperwork', 'immigration', 'permit', 'residencia', 'papeles', 'empadronamiento'],
-  career: ['internship', 'job', 'recruiting', 'interview', 'career', 'networking', 'trabajo', 'practicas', 'entrevista'],
-  academic: ['class', 'case', 'exam', 'workload', 'study', 'certificate', 'course', 'grades', 'clases', 'examen', 'certificado'],
-  city: ['barcelona', 'city', 'first week', 'bank', 'phone', 'ciudad', 'banco'],
-  social: ['friends', 'people', 'social', 'party', 'section', 'clubs', 'amigos'],
+  career: ['internship', 'job', 'recruiting', 'interview', 'career', 'networking', 'network', 'consulting', 'banking', 'finance', 'coffee chat', 'trabajo', 'practicas', 'entrevista'],
+  academic: ['class', 'case', 'exam', 'workload', 'study', 'certificate', 'course', 'grades', 'academic', 'clases', 'examen', 'certificado'],
+  city: ['barcelona', 'city', 'restaurant', 'food', 'festival', 'nightlife', 'party', 'gym', 'sport', 'weather', 'winter', 'summer', 'beach', 'trip', 'travel', 'doctor', 'clinic', 'ciudad', 'clima', 'viaje', 'gimnasio', 'restaurante'],
+  social: ['friends', 'people', 'social', 'event', 'section', 'clubs', 'amigos', 'evento'],
 };
 
 const normalise = (text: string) =>
@@ -31,7 +32,8 @@ function detectTopic(question: string): TopicId | null {
   let best: TopicId | null = null;
   let bestHits = 0;
   for (const [topic, words] of Object.entries(topicWords) as [TopicId, string[]][]) {
-    const hits = words.filter((w) => q.includes(w)).length;
+    // Whole words only ("tie" must not match "activities"); a trailing s/es still matches ("restaurants")
+    const hits = words.filter((w) => new RegExp(`\\b${w}`).test(q)).length;
     if (hits > bestHits) {
       best = topic;
       bestHits = hits;
@@ -40,14 +42,20 @@ function detectTopic(question: string): TopicId | null {
   return best;
 }
 
-function score(story: Story, question: string, topic: TopicId | null, universityId: string | null) {
-  const words = new Set(normalise(question).split(/\W+/).filter((w) => w.length > 3));
+function score(story: Story, question: string, topic: TopicId | null, universityId: string | null): { points: number; words: number } {
+  const stop = new Set(['what', 'which', 'where', 'when', 'does', 'that', 'this', 'with', 'from', 'your', 'have', 'students', 'student', 'best']);
+  const terms = [...new Set(normalise(question).split(/\W+/).filter((w) => w.length > 3 && !stop.has(w)))];
+  // Singular stem so "gyms" also finds "gym" and "trips" finds "trip"
+  const stems = terms.map((w) => w.replace(/(es|s)$/, ''));
   const text = normalise(story.text);
-  let points = [...words].filter((w) => text.includes(w)).length;
+  // The question the student answered counts double: it says what the story is about
+  const asked = normalise(getQuestion(story.questionId)?.text ?? '');
+  const words = stems.filter((w) => text.includes(w)).length + 2 * stems.filter((w) => asked.includes(w)).length;
+  let points = words;
   if (topic && story.topicId === topic) points += 3;
   // A story must match the question itself; being from your university only breaks ties
   if (points > 0 && universityId && story.universityId === universityId) points += 1;
-  return points;
+  return { points, words };
 }
 
 export interface Source {
@@ -73,15 +81,25 @@ export async function answerQuestion(question: string, session: Session, env: Re
   const topic = detectTopic(question);
   const uni = getUniversity(session.universityId);
 
-  const ranked = visibleStories(session)
-    .map((story) => ({ story, points: score(story, question, topic, session.universityId) }))
-    // When the question clearly has a topic, stay on it
-    .filter((r) => r.points > 0 && (!topic || r.story.topicId === topic))
+  const scored = (list: Story[]) =>
+    list
+      .map((story) => ({ story, ...score(story, question, topic, session.universityId) }))
+      // When the question clearly has a topic, stay on it
+      .filter((r) => r.points > 0 && (!topic || r.story.topicId === topic));
+  // Stories that share words with the question beat stories that only share its topic
+  const precise = <T extends { words: number }>(list: T[]) => (list.some((r) => r.words > 0) ? list.filter((r) => r.words > 0) : list);
+
+  const visible = scored(visibleStories(session));
+  const hidden = scored(hiddenStories(session, session.universityId));
+  const anyPrecise = [...visible, ...hidden].some((r) => r.words > 0);
+
+  const ranked = (anyPrecise ? visible.filter((r) => r.words > 0) : precise(visible))
     .sort((a, b) => b.points - a.points)
     .slice(0, 3)
     .map((r) => r.story);
 
-  const hiddenCount = topic ? hiddenStories(session, session.universityId).filter((s) => s.topicId === topic).length : 0;
+  // How many matching university-only stories this person can't see (never their content)
+  const hiddenCount = (anyPrecise ? hidden.filter((r) => r.words > 0) : hidden).length;
   const contact = (topic && uni?.contacts[topic]) || null;
   const sources: Source[] = ranked.map((s) => ({
     id: s.id,
@@ -93,7 +111,10 @@ export async function answerQuestion(question: string, session: Session, env: Re
 
   if (ranked.length === 0) {
     return {
-      answer: "I don't have student stories about that yet. Try asking in a different way, or contact the university directly.",
+      answer:
+        hiddenCount > 0
+          ? `${uni?.shortName ?? 'University'} students have shared stories about this, but only with fellow members.`
+          : "I don't have student stories about that yet. Try asking in a different way, or contact the university directly.",
       sources,
       hiddenCount,
       contact,

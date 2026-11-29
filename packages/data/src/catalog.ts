@@ -1,3 +1,4 @@
+import { localData } from './local';
 import type { Question, Topic, University } from './types';
 
 export const topics: Topic[] = [
@@ -9,7 +10,7 @@ export const topics: Topic[] = [
   { id: 'immigration', label: 'Immigration' },
 ];
 
-export const questions: Question[] = [
+const sampleQuestions: Question[] = [
   { id: 'housing-wish', topicId: 'housing', text: 'What do you wish you knew before looking for a flat?' },
   { id: 'housing-areas', topicId: 'housing', text: 'Which neighbourhoods worked well for you?' },
   { id: 'housing-lease', topicId: 'housing', text: 'What would you avoid when signing a lease?' },
@@ -20,6 +21,14 @@ export const questions: Question[] = [
   { id: 'city-first-week', topicId: 'city', text: 'What should you sort out in your first week in the city?' },
   { id: 'immigration-tie', topicId: 'immigration', text: 'What helped you with the NIE / TIE paperwork?' },
 ];
+
+/** The questions of the real contribution form when imported, plus samples for topics it doesn't cover. */
+export const questions: Question[] = localData
+  ? [
+      ...localData.questions,
+      ...sampleQuestions.filter((q) => !localData!.questions.some((l) => l.topicId === q.topicId)),
+    ]
+  : sampleQuestions;
 
 /** Placeholder catalogue. IESE is the pilot; Demo University shows what an MCP-ready campus can do. */
 export const universities: University[] = [

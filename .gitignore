@@ -7,3 +7,9 @@ dist/
 !.env.example
 .DS_Store
 _to_delete/
+
+# Real student answers: never in git (the repo is public). See README, "Real answers".
+*.xlsx
+*.xls
+*.csv
+packages/data/local/
