@@ -1,0 +1,42 @@
+name: Check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The repository is public: real student answers must never be tracked (see CLAUDE.md, rule 1)
+      - name: No real student data in git
+        run: |
+          tracked=$(git ls-files | grep -Ei '\.(xlsx|xls|csv)$|^packages/data/local/' || true)
+          if [ -n "$tracked" ]; then
+            echo "::error::Real data files are tracked in git. Remove them with 'git rm --cached':"
+            echo "$tracked"
+            exit 1
+          fi
+
+      # API keys belong in apps/web/.env (never committed), not in the code
+      - name: No API keys in the code
+        run: |
+          if git grep -nE 'sk-[A-Za-z0-9_-]{20,}' -- ':!*.md'; then
+            echo "::error::Something that looks like an API key is in the code."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - name: Tests (critical rules)
+        run: npm test
+      - name: Type check
+        run: npm run check
+      - name: Build
+        run: npm run build

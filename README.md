@@ -16,8 +16,17 @@ Everything works without keys. To turn on the AI parts, copy `.env.example` to `
 
 | Key | What it turns on | Without it |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | The chat answers with gpt-6-luna, only from the stories the person may see | Answers straight from the stories |
+| `OPENAI_API_KEY` | The chat summarises up to 8 stories with gpt-6-luna (where students agree, where they differ), only from the stories the person may see; the stories stay one click below | Quotes the 3 best stories; the rest one click below |
 | `JEV_API_KEY` | Jev checks every new story (offensive, personal data, usefulness, topic, visibility) in one call | Simple rules |
+
+## Tests and CI
+
+```bash
+npm test            # the platform's critical rules (tests/): who sees what, moderation + releases, procedures
+npm run check       # types
+```
+
+GitHub runs both, plus the build, on every push (`.github/workflows/check.yml`), and fails if real student data or an API key is ever committed. Rules for coding agents (and people) are in `CLAUDE.md`.
 
 ## Try the demo
 

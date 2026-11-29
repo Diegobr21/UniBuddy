@@ -9,8 +9,15 @@ interface Message {
   details?: Answer;
 }
 
+export interface BrowseGroup {
+  topic: string;
+  questions: { text: string; count: number }[];
+}
+
 interface Props {
   suggestions: string[];
+  /** Every question with stories this person may read, by topic */
+  browse: BrowseGroup[];
   universityName: string | null;
   isMember: boolean;
   signInHref: string;
@@ -24,16 +31,44 @@ const Svg = ({ d, size = 16 }: { d: string[]; size?: number }) => (
   </svg>
 );
 
-export default function Chat({ suggestions, universityName, isMember, signInHref }: Props) {
+/** The stories behind an answer, folded: the summary (or the quoted ones) stays short, the rest is one click away. */
+function StoryList({ answer }: { answer: Answer }) {
+  const rest = answer.sources.slice(answer.quoted ?? 0);
+  if (rest.length === 0) return null;
+  const label = answer.usedModel
+    ? `Read the ${rest.length} ${rest.length === 1 ? 'story' : 'stories'}`
+    : `${rest.length} more ${rest.length === 1 ? 'story' : 'stories'}`;
+  return (
+    <details className="stories">
+      <summary>{label}</summary>
+      <ul>
+        {rest.map((s) => (
+          <li key={s.id}>
+            <p>{s.text}</p>
+            <span className="small">
+              {s.authorType === 'student' ? 'Student' : 'Alumnus'} · {s.university}
+              {s.visibility === 'university' ? ` · ${s.university} only` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export default function Chat({ suggestions, browse, universityName, isMember, signInHref }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState('');
+  const [browsing, setBrowsing] = useState(false);
+  const total = browse.reduce((n, g) => n + g.questions.length, 0);
   const endRef = useRef<HTMLDivElement>(null);
 
   async function ask(question: string) {
     const text = question.trim();
     if (!text || busy) return;
     setDraft('');
+    setBrowsing(false);
     setBusy(true);
     setMessages((m) => [...m, { from: 'student', text }]);
     try {
@@ -82,6 +117,8 @@ export default function Chat({ suggestions, universityName, isMember, signInHref
                 )}
               </div>
 
+              {m.details && <StoryList answer={m.details} />}
+
               {m.details?.action && <ActionCard proposal={m.details.action} />}
               {m.details?.info && <InfoCardView card={m.details.info} />}
 
@@ -103,6 +140,16 @@ export default function Chat({ suggestions, universityName, isMember, signInHref
                   <button type="button" className="btn btn--primary handoff__btn" title="Prototype: the university's official contact goes here">Contact</button>
                 </div>
               )}
+              {m.details?.related && m.details.related.length > 0 && (
+                <div className="related">
+                  <span className="small">Keep exploring</span>
+                  <div className="chips">
+                    {m.details.related.map((q) => (
+                      <button key={q} type="button" className="chip" onClick={() => ask(q)} disabled={busy}>{q}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ),
         )}
@@ -110,10 +157,35 @@ export default function Chat({ suggestions, universityName, isMember, signInHref
         <div ref={endRef} />
       </div>
 
+      {browsing && (
+        <div className="browse card" id="all-questions">
+          {browse.map((group) => (
+            <section key={group.topic}>
+              <h3>{group.topic}</h3>
+              <ul>
+                {group.questions.map((q) => (
+                  <li key={q.text}>
+                    <button type="button" onClick={() => ask(q.text)} disabled={busy}>
+                      <span>{q.text}</span>
+                      <span className="browse__count">{q.count} {q.count === 1 ? 'story' : 'stories'}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+
       <div className="chips chat__suggestions">
-        {suggestions.map((s) => (
+        {!browsing && messages.length === 0 && suggestions.map((s) => (
           <button key={s} type="button" className="chip" onClick={() => ask(s)} disabled={busy}>{s}</button>
         ))}
+        {total > 0 && (
+          <button type="button" className="chip chip--more" aria-expanded={browsing} aria-controls="all-questions" onClick={() => setBrowsing((b) => !b)}>
+            {browsing ? 'Close' : `All questions (${total})`}
+          </button>
+        )}
       </div>
 
       <form className="chat__composer" onSubmit={onSubmit}>

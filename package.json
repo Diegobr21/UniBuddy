@@ -14,9 +14,11 @@
     "dev:uni": "npm run dev -w apps/demo-uni",
     "build": "npm run build -w apps/web && npm run build -w apps/demo-uni",
     "check": "npm run check -w apps/web",
-    "import:stories": "node scripts/import-stories.mjs"
+    "import:stories": "node scripts/import-stories.mjs",
+    "test": "vitest run"
   },
   "devDependencies": {
-    "read-excel-file": "^9.3.20"
+    "read-excel-file": "^9.3.20",
+    "vitest": "^5.1.2"
   }
 }

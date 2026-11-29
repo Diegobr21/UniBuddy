@@ -3,7 +3,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 import Icon from '../components/Icon.astro';
 import BottomNav from '../components/BottomNav.astro';
 import Chat from '../components/Chat.tsx';
-import { getUniversity, isMember } from '@unibuddy/data';
+import { answeredQuestions, getUniversity, isMember, topics } from '@unibuddy/data';
 import { getSession } from '../lib/session';
 import { serverEnv } from '../lib/env';
 import { connectorUrl } from '../lib/uni-connectors';
@@ -22,11 +22,18 @@ const roleLabel = {
 // Universities that publish an MCP server: the chat can also run their procedures
 const connected = member && connectorUrl(session.universityId, serverEnv()) !== null;
 
-const suggestions = connected
-  ? ['Request my transcript in Spanish', 'Book office hours with Prof. Klein tomorrow', 'What are the upcoming deadlines?']
-  : member
-    ? ['Which neighbourhood is best to live in?', 'How early should I start recruiting?', 'What is Barcelona like in winter?']
-    : ['Which neighbourhood is best to live in?', 'Best day trips from Barcelona?'];
+// Suggestions come from the questions that have stories THIS person may read (never hidden ones)
+const answered = answeredQuestions(session);
+const procedures = ['Request my transcript in Spanish', 'Book office hours with Prof. Klein tomorrow', 'What are the upcoming deadlines?'];
+const suggestions = [...(connected ? procedures : []), ...answered.slice(0, connected ? 2 : 4).map((q) => q.text)];
+
+// Every answered question, grouped by topic, for "All questions"
+const browse = topics
+  .map((t) => ({
+    topic: t.label,
+    questions: answered.filter((q) => q.topicId === t.id).map((q) => ({ text: q.text, count: q.count })),
+  }))
+  .filter((group) => group.questions.length > 0);
 ---
 <AppLayout title="Chat">
   <header class="topbar">
@@ -46,7 +53,7 @@ const suggestions = connected
   </div>
 
   <main class="chat-main">
-    <Chat client:load suggestions={suggestions} universityName={uni?.shortName ?? null} isMember={member} signInHref={uni ? `/sign-in?uni=${uni.id}` : '/'} />
+    <Chat client:load suggestions={suggestions} browse={browse} universityName={uni?.shortName ?? null} isMember={member} signInHref={uni ? `/sign-in?uni=${uni.id}` : '/'} />
   </main>
 
   {member && <BottomNav current="chat" />}
@@ -246,6 +253,95 @@ const suggestions = connected
     min-height: 44px;
     padding: 0;
     border-radius: 12px;
+  }
+  /* The stories behind an answer, folded */
+  :global(.stories) {
+    max-width: 88%;
+    font-size: 14px;
+  }
+  :global(.stories summary) {
+    cursor: pointer;
+    color: var(--red);
+    font-weight: 600;
+    padding: 4px 0;
+  }
+  :global(.stories ul) {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0 0 0 12px;
+    border-left: 2px solid var(--red-pale);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  :global(.stories p) {
+    margin: 0 0 2px;
+    line-height: 1.5;
+  }
+  :global(.stories .small),
+  :global(.related .small) {
+    color: var(--ink-3);
+  }
+  :global(.related) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  :global(.related .chip),
+  :global(.chat__suggestions .chip) {
+    height: auto;
+    padding: 8px 12px;
+    text-align: left;
+    line-height: 1.3;
+  }
+  :global(.chip--more) {
+    border-color: var(--red);
+    color: var(--red);
+    font-weight: 600;
+  }
+  /* All questions, by topic */
+  :global(.browse) {
+    max-height: 50vh;
+    overflow-y: auto;
+    gap: 14px;
+  }
+  :global(.browse h3) {
+    margin: 0 0 4px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+  :global(.browse ul) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  :global(.browse button) {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    background: none;
+    font: 400 14px var(--font);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+  }
+  :global(.browse li:first-child button) {
+    border-top: 0;
+  }
+  :global(.browse button:hover span:first-child) {
+    color: var(--red);
+  }
+  :global(.browse__count) {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--ink-3);
   }
   :global(.chat__send:disabled),
   :global(.chip:disabled) {
