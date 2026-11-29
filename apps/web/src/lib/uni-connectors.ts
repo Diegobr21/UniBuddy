@@ -45,6 +45,6 @@ export async function callUniTool(url: string, name: string, args: Record<string
     const result = await client.callTool({ name, arguments: args });
     const content = (result.content ?? []) as { type: string; text?: string }[];
     const text = content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
-    return { ok: !result.isError, text };
+    return { ok: !result.isError, text, data: (result.structuredContent ?? null) as Record<string, unknown> | null };
   });
 }

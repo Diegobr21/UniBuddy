@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Answer } from '../lib/answer';
 import ActionCard from './ActionCard';
+import InfoCardView from './InfoCard';
 
 interface Message {
   from: 'student' | 'assistant';
@@ -82,6 +83,7 @@ export default function Chat({ suggestions, universityName, isMember, signInHref
               </div>
 
               {m.details?.action && <ActionCard proposal={m.details.action} />}
+              {m.details?.info && <InfoCardView card={m.details.info} />}
 
               {m.details && !isMember && m.details.hiddenCount > 0 && universityName && (
                 <div className="card card--dashed locked">

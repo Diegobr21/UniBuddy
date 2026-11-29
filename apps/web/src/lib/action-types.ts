@@ -22,3 +22,10 @@ export interface ActionResult {
   ok: boolean;
   text: string;
 }
+
+/** Read-only information a university returned (e.g. deadlines), shown as a card like on its own site. */
+export interface InfoCard {
+  title: string;
+  university: string;
+  rows: { label: string; value: string }[];
+}

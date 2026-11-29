@@ -2,11 +2,11 @@
 // request_certificate {type: transcript, language: es}. With an OpenAI key the model picks the tool and
 // its arguments; without one, simple keyword rules do. Procedures that change something are only PREPARED:
 // the student sees a pre-filled form and must confirm. Read-only ones (deadlines) run straight away.
-import type { ActionField, ActionProposal } from './action-types';
+import type { ActionField, ActionProposal, InfoCard } from './action-types';
 import type { ServerEnv } from './env';
 import { callUniTool, type UniTool } from './uni-connectors';
 
-export type ActionPlan = { kind: 'proposal'; proposal: ActionProposal } | { kind: 'info'; text: string };
+export type ActionPlan = { kind: 'proposal'; proposal: ActionProposal } | { kind: 'info'; text: string; card: InfoCard | null };
 
 interface Choice {
   tool: string;
@@ -28,7 +28,12 @@ export async function planAction(
 
   if (tool.readOnly) {
     const result = await callUniTool(url, tool.name, choice.args);
-    return { kind: 'info', text: `${tool.title} at ${university}:\n${result.text}` };
+    const card = cardFromData(tool.title, university, result.data);
+    return {
+      kind: 'info',
+      text: card ? `Here is what ${university} says:` : `${tool.title} at ${university}:\n${result.text}`,
+      card,
+    };
   }
 
   const fields = fieldsFromSchema(tool);
@@ -37,6 +42,28 @@ export async function planAction(
     kind: 'proposal',
     proposal: { tool: tool.name, title: tool.title, description: tool.description, fields, values, university },
   };
+}
+
+// ── Read-only results as a card ────────────────────────────────────────────────────────
+
+const isIsoDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const longDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/**
+ * Turns a tool's structured result into rows, e.g. {deadlines: [{item, date}]} → "Course selection · 15 January 2027".
+ * Generic on purpose: any list of objects with a text field and a value (dates are written out) becomes a card.
+ */
+function cardFromData(title: string, university: string, data: Record<string, unknown> | null): InfoCard | null {
+  const list = data && Object.values(data).find((v): v is Record<string, unknown>[] => Array.isArray(v) && v.length > 0 && typeof v[0] === 'object');
+  if (!list) return null;
+  const rows = list.map((item) => {
+    const values = Object.values(item);
+    const date = values.find(isIsoDate);
+    const label = values.find((v) => typeof v === 'string' && v !== date);
+    const value = date ? longDate(date) : values.find((v) => v !== label);
+    return { label: String(label ?? ''), value: String(value ?? '') };
+  });
+  return { title, university, rows };
 }
 
 // ── Form fields from the tool's input schema ────────────────────────────────────────────

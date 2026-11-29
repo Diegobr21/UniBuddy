@@ -10,7 +10,7 @@ import {
   type Story,
   type TopicId,
 } from '@unibuddy/data';
-import type { ActionProposal } from './action-types';
+import type { ActionProposal, InfoCard } from './action-types';
 
 const topicWords: Record<TopicId, string[]> = {
   housing: ['flat', 'room', 'rent', 'housing', 'apartment', 'lease', 'landlord', 'agency', 'neighbourhood', 'neighborhood', 'live in', 'where to live', 'piso', 'alquiler', 'habitacion', 'vivienda', 'barrio'],
@@ -70,6 +70,8 @@ export interface Answer {
   answer: string;
   /** A university procedure prepared for the student to confirm (only for universities connected via MCP) */
   action?: ActionProposal;
+  /** Read-only information from a connected university (e.g. deadlines), shown as a card */
+  info?: InfoCard;
   sources: Source[];
   /** How many matching university-only stories this person cannot see (never their content) */
   hiddenCount: number;

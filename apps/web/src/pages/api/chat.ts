@@ -32,7 +32,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         } satisfies Answer);
       }
       if (plan?.kind === 'info') {
-        return Response.json({ answer: plan.text, sources: [], hiddenCount: 0, contact: null, usedModel: false } satisfies Answer);
+        return Response.json({
+          answer: plan.text,
+          info: plan.card ?? undefined,
+          sources: [],
+          hiddenCount: 0,
+          contact: null,
+          usedModel: false,
+        } satisfies Answer);
       }
     } catch (error) {
       // The university's server is down: carry on with the student stories
